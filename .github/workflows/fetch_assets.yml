@@ -20,7 +20,7 @@ jobs:
           mkdir -p covers
           for f in fetch/*.txt; do
             while IFS=' ' read -r name url; do
-              [ -z "$name" ] && continue
+              case "$name" in ""|\#*) continue;; esac
               echo "== $name"
               curl -sSL -m 120 -A "Mozilla/5.0" -o "/tmp/$name.raw" -w "%{http_code} %{size_download} %{content_type}\n" "$url"
               file "/tmp/$name.raw"
