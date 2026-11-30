@@ -25,7 +25,7 @@ jobs:
               curl -sSL -m 120 -A "Mozilla/5.0" -o "/tmp/$name.raw" -w "%{http_code} %{size_download} %{content_type}\n" "$url"
               file "/tmp/$name.raw"
               # 너무 크면 가로 1000px로 줄임(상세용), 품질 88
-              convert "/tmp/$name.raw" -resize '1000x>' -quality 88 "covers/$name"
+              convert "jpg:/tmp/$name.raw" -resize '1000x>' -quality 88 "covers/$name"
               identify "covers/$name"
             done < "$f"
           done
