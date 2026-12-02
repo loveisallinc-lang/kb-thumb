@@ -1,7 +1,7 @@
 // 오케이포스 상품별 판매내역 → 매장 시트 '판매내역' 탭 (사장님 PC에서 실행)
 // 오케이포스 메뉴: 매출관리 > 매출현황 > 상품별 > 분류별상품 (하루씩 조회)
 // 붙이는 칸: 날짜(B) · 상품코드(I) · 상품명(J) · 수량(K) · 실매출(L)  ← 사장님이 붙이던 칸 그대로
-//   나머지 칸(현재고·바코드·원가·수수료·마진 등)은 시트 수식이 계산, 최종발주처는 시트 버튼이 채움.
+//   나머지 칸(현재고·바코드·원가·수수료·마진 등)은 시트 수식이 계산, 최종발주처는 붙인 직후 fifo_fill.mjs가 시트 버튼과 같은 계산으로 빈칸만 채움.
 // 시트 마지막 날짜 다음 날부터 어제까지(밤 11시 이후면 오늘까지) 빠진 날을 모두 채운다.
 // 작업 스케줄러가 1시간마다 부름 → 채울 날이 없으면 바로 끝남.
 // 선택: --dry 시트에 안 씀 / --date=2026-12-01 그 날만 조회해서 화면에 보여 주기(시트에 안 씀)
@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fillBlanks } from "./fifo_fill.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const STORE_SHEET_ID = "1vWFB4rsdSX222ZPdiBlGNmLFVdezURCq8EEhxTJwNyM";
@@ -223,7 +224,12 @@ async function main() {
     await putVals(STORE_SHEET_ID, `'${TAB}'!K${end + 1}:L${end + 1}`, [["", ""]]);
   }
   log(`${start}~${end}행 붙임 (${out.length}줄)`);
-  await setStatus(`성공: ${summary.join(" / ")} → ${start}~${end}행`, "최종발주처 칸은 시트 [최종발주처 채우기] 버튼으로 채움");
+  // 시트 [최종발주처 채우기] 버튼과 같은 계산으로 빈칸만 채움 (선입선출)
+  let fifo = "";
+  await new Promise((r) => setTimeout(r, 8000)); // 바코드 수식 계산 기다림
+  try { const k = await fillBlanks({ dry: DRY, log }); fifo = ` / 최종발주처 ${k}줄 채움`; }
+  catch (e) { log("최종발주처 실패:", e.message); fifo = ` / 최종발주처 실패(${e.message})`; }
+  await setStatus(`성공: ${summary.join(" / ")} → ${start}~${end}행${fifo}`, fifo.includes("실패") ? "시트 [최종발주처 채우기] 버튼 한 번 눌러 주기" : "없음");
 }
 
 main().catch(async (e) => { log("오류:", e.message); await setStatus(`오류: ${e.message}`, "확인 필요"); process.exitCode = 1; });
