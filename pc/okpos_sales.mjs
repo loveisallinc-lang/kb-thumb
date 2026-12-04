@@ -2,7 +2,7 @@
 // 오케이포스 메뉴: 매출관리 > 매출현황 > 상품별 > 분류별상품 (하루씩 조회)
 // 붙이는 칸: 날짜(B) · 상품코드(I) · 상품명(J) · 수량(K) · 실매출(L)  ← 사장님이 붙이던 칸 그대로
 //   나머지 칸(현재고·바코드·원가·수수료·마진 등)은 시트 수식이 계산, 최종발주처는 붙인 직후 fifo_fill.mjs가 시트 버튼과 같은 계산으로 빈칸만 채움.
-// 시트 마지막 날짜 다음 날부터 어제까지(밤 11시 이후면 오늘까지) 빠진 날을 모두 채운다.
+// 시트 마지막 날짜 다음 날부터 어제까지(밤 10시 10분 이후면 오늘까지) 빠진 날을 모두 채운다.
 // 작업 스케줄러가 1시간마다 부름 → 채울 날이 없으면 바로 끝남.
 // 선택: --dry 시트에 안 씀 / --date=2026-12-01 그 날만 조회해서 화면에 보여 주기(시트에 안 씀)
 import { chromium } from "playwright-core";
@@ -20,7 +20,7 @@ const TAB = "판매내역";
 const TAB_ID = 1873791002;
 const FIRST_DATA_ROW = 6;
 const BASE = "https://nice.okpos.co.kr";
-const TODAY_AFTER_HOUR = 23; // 이 시각(KST) 이후면 오늘 판매분도 붙임 (매장 22시 마감)
+const TODAY_AFTER_MIN = 22 * 60 + 10; // 22:10(KST) 이후면 오늘 판매분도 붙임 (매장 22시 마감 → 22:15 실행분이 붙임, 22:30 매출 분석보다 먼저)
 const DRY = process.argv.includes("--dry");
 const ONE = (process.argv.find((a) => a.startsWith("--date=")) || "").slice(7);
 const LOG = path.join(DIR, "log.txt");
@@ -62,7 +62,7 @@ async function setStatus(text, todo) {
   if (ONE) return;
   try {
     await putVals(LISTING_SHEET_ID, "'자동화_상태'!A8:E8",
-      [["오케이포스 판매내역", kstNow(), text, todo, "사장님 PC 1시간마다 — 빠진 날짜를 매장 시트 판매내역에 붙임 (밤 11시 이후엔 오늘분도)"]], "USER_ENTERED");
+      [["오케이포스 판매내역", kstNow(), text, todo, "사장님 PC 1시간마다 — 빠진 날짜를 매장 시트 판매내역에 붙임 (밤 10시 10분 이후엔 오늘분도)"]], "USER_ENTERED");
   } catch (e) { log("상태 기록 실패", e.message); }
 }
 
@@ -178,7 +178,7 @@ async function main() {
   if (!lastRow) throw new Error("판매내역 탭에서 마지막 날짜를 못 찾음");
   const now = kstNow();
   const todaySerial = serialOf(now.slice(0, 10));
-  const untilSerial = +now.slice(11, 13) >= TODAY_AFTER_HOUR ? todaySerial : todaySerial - 1;
+  const untilSerial = (+now.slice(11, 13)) * 60 + (+now.slice(14, 16)) >= TODAY_AFTER_MIN ? todaySerial : todaySerial - 1;
   const dates = [];
   if (ONE) dates.push(ONE);
   else for (let s = lastSerial + 1; s <= untilSerial; s++) dates.push(ymdOf(s));
