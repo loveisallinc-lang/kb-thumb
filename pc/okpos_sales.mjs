@@ -1,6 +1,7 @@
 // 오케이포스 상품별 판매내역 → 매장 시트 '판매내역' 탭 (사장님 PC에서 실행)
 // 오케이포스 메뉴: 매출관리 > 매출현황 > 상품별 > 분류별상품 (하루씩 조회)
 // 붙이는 칸: 날짜(B) · 상품코드(I) · 상품명(J) · 수량(K) · 실매출(L)  ← 사장님이 붙이던 칸 그대로
+//   + X열 '이카운트 매핑코드'(오케이포스 MAP_PROD_CD, 사장님 12/7 지시: 이카운트 창고이동 표용, 매일 오케이포스에서 직접 받음)
 //   나머지 칸(현재고·바코드·원가·수수료·마진 등)은 시트 수식이 계산, 최종발주처는 붙인 직후 fifo_fill.mjs가 시트 버튼과 같은 계산으로 빈칸만 채움.
 // 시트 마지막 날짜 다음 날부터 어제까지(밤 10시 10분 이후면 오늘까지) 빠진 날을 모두 채운다.
 // 작업 스케줄러가 1시간마다 부름 → 채울 날이 없으면 바로 끝남.
@@ -148,7 +149,7 @@ async function fetchDay(page, frame, ymd) {
     for (let r = s.HeaderRows(); r <= s.LastRow(); r++) {
       o.push({
         date: String(s.GetCellValue(r, "SALE_DATE")), code: String(s.GetCellValue(r, "PROD_CD")).trim(),
-        bar: String(s.GetCellValue(r, "BAR_CD")).trim(), name: String(s.GetCellText(r, "PROD_NM")).trim(),
+        bar: String(s.GetCellValue(r, "BAR_CD")).trim(), map: String(s.GetCellValue(r, "MAP_PROD_CD") ?? "").trim(), name: String(s.GetCellText(r, "PROD_NM")).trim(),
         cls: String(s.GetCellText(r, "LCLS_NM")).trim(),
         qty: Number(String(s.GetCellValue(r, "SALE_QTY")).replace(/,/g, "")) || 0,
         amt: Number(String(s.GetCellValue(r, "DCM_SALE_AMT")).replace(/,/g, "")) || 0,
@@ -163,7 +164,7 @@ async function fetchDay(page, frame, ymd) {
   for (const r of items) {
     const k = r.code;
     if (!by.has(k)) by.set(k, { ...r });
-    else { const x = by.get(k); x.qty += r.qty; x.amt += r.amt; }
+    else { const x = by.get(k); x.qty += r.qty; x.amt += r.amt; if (!x.map && r.map) x.map = r.map; }
   }
   const list = [...by.values()].filter((r) => r.qty !== 0 || r.amt !== 0);
   list.sort((a, b) => b.amt - a.amt || b.qty - a.qty); // 실매출 큰 순 (사장님이 붙이던 순서)
@@ -203,7 +204,7 @@ async function main() {
         log(`${d} 판매 0건 → 이번엔 여기까지만 붙이고 다음 실행 때 다시 확인`);
         break;
       }
-      for (const r of list) out.push([serialOf(d), r.code.replace(/^0+(?=\d)/, ""), r.name, r.qty, r.amt]); // 시트는 앞 0 없이 (예: 003091 → 3091)
+      for (const r of list) out.push([serialOf(d), r.code.replace(/^0+(?=\d)/, ""), r.name, r.qty, r.amt, r.map === "undefined" ? "" : r.map]); // 시트는 앞 0 없이 (예: 003091 → 3091)
     }
   } finally { await ok.browser.close(); }
   if (ONE || !out.length) return;
@@ -218,6 +219,9 @@ async function main() {
   if (busy >= 0) throw new Error(`${start + busy}행에 이미 값이 있어 붙이지 않음`);
   await putVals(STORE_SHEET_ID, `'${TAB}'!B${start}:B${end}`, out.map((r) => [r[0]]));
   await putVals(STORE_SHEET_ID, `'${TAB}'!I${start}:L${end}`, out.map((r) => [r[1], r[2], r[3], r[4]]));
+  await putVals(STORE_SHEET_ID, `'${TAB}'!X${start}:X${end}`, out.map((r) => [r[5]])); // 이카운트 매핑코드
+  const noMap = out.filter((r) => !r[5]).length;
+  if (noMap) log(`매핑코드 없는 상품 ${noMap}줄 (오케이포스에 매핑상품코드 등록 필요)`);
   // 예전 붙이기에서 남은 합계 줄(수량·매출만 있는 줄)이 아래에 있으면 지움
   const tail = chk[out.length] || [];
   if (!DRY && (tail[9] !== undefined && tail[9] !== "") && !(tail[7])) {
@@ -229,7 +233,8 @@ async function main() {
   await new Promise((r) => setTimeout(r, 8000)); // 바코드 수식 계산 기다림
   try { const k = await fillBlanks({ dry: DRY, log }); fifo = ` / 최종발주처 ${k}줄 채움`; }
   catch (e) { log("최종발주처 실패:", e.message); fifo = ` / 최종발주처 실패(${e.message})`; }
-  await setStatus(`성공: ${summary.join(" / ")} → ${start}~${end}행${fifo}`, fifo.includes("실패") ? "시트 [최종발주처 채우기] 버튼 한 번 눌러 주기" : "없음");
+  const nm = out.filter((r) => !r[5]).length;
+  await setStatus(`성공: ${summary.join(" / ")} → ${start}~${end}행${fifo}${nm ? ` / 매핑코드 없음 ${nm}줄` : ""}`, fifo.includes("실패") ? "시트 [최종발주처 채우기] 버튼 한 번 눌러 주기" : "없음");
 }
 
 main().catch(async (e) => { log("오류:", e.message); await setStatus(`오류: ${e.message}`, "확인 필요"); process.exitCode = 1; });
