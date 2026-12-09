@@ -1,4 +1,4 @@
-name: 오케이포스 → 매장 시트 (Instinct 결과: 판매내역·현재고·판매가)
+name: "오케이포스 → 매장 시트 (Instinct 결과 - 판매내역·현재고·판매가)"
 
 on:
   schedule:
