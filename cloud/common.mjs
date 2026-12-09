@@ -22,6 +22,7 @@ export function colLetter(n) { let s = ""; while (n) { const r = (n - 1) % 26; s
 // 읽은 시각(2행)이 비었거나 처리 칸(2행)과 같으면 이미 처리한 것 → null
 export async function readInbox(tab) {
   const v = await get(STORE, `'${tab}'`);
+  if (!v.length) return null; // 아직 Instinct가 한 번도 안 올림
   const head = (v[0] || []).map((x) => String(x).trim());
   const ti = head.indexOf("읽은 시각"), pi = head.indexOf("처리");
   if (ti < 0 || pi < 0) throw new Error(`${tab} 1행에 '읽은 시각'·'처리' 칸이 없음`);
