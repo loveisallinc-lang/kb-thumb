@@ -1,8 +1,8 @@
-name: 오케이포스 판매내역 붙이기 (Instinct 결과)
+name: 오케이포스 → 매장 시트 (Instinct 결과: 판매내역·현재고·판매가)
 
 on:
   schedule:
-    - cron: "25 13 * * *"   # 22:25 KST
+    - cron: "25 13 * * *"   # 22:25 KST (Instinct 22:12 판매내역·22:15 현재고·판매가 읽은 뒤)
     - cron: "45 13 * * *"   # 22:45 KST
     - cron: "20 14 * * *"   # 23:20 KST
     - cron: "10 1 * * *"    # 10:10 KST (전날 못 붙였으면)
@@ -41,9 +41,23 @@ jobs:
         env:
           SA_FILE: ${{ runner.temp }}/sa.json
         run: node access_check.mjs
-      - name: 붙이기
+      - name: 현재고 반영 (+ 악성재고 계획표)
+        env:
+          SA_FILE: ${{ runner.temp }}/sa.json
+          DRY: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run]')) || github.event.inputs.dry == 'yes' }}
+        run: |
+          if [ "$DRY" = "true" ]; then node okpos_stock_import.mjs --dry; else node okpos_stock_import.mjs; fi
+      - name: 판매내역 붙이기 (+ 최종발주처)
+        if: always()
         env:
           SA_FILE: ${{ runner.temp }}/sa.json
           DRY: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run]')) || github.event.inputs.dry == 'yes' }}
         run: |
           if [ "$DRY" = "true" ]; then node okpos_import.mjs --dry; else node okpos_import.mjs; fi
+      - name: 판매가관리·판매내역총합
+        if: always()
+        env:
+          SA_FILE: ${{ runner.temp }}/sa.json
+          DRY: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run]')) || github.event.inputs.dry == 'yes' }}
+        run: |
+          if [ "$DRY" = "true" ]; then node okpos_price_import.mjs --dry; else node okpos_price_import.mjs; fi
