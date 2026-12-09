@@ -1,6 +1,6 @@
 // 오케이포스 판매내역(Instinct가 읽어 협업 시트에 올린 것) → 매장 시트 '판매내역' 탭 (PC 없이, GitHub Actions)
 // 사장님 12/9 확정: 오케이포스를 읽는 일은 Instinct 담당. 이 스크립트는 Instinct 결과를 PC 스크립트(okpos_sales.mjs)와 같은 형식으로 붙인다.
-//  - 협업 시트 '오케이포스_판매내역' 탭: A 날짜(YYYY-MM-DD) / B 상품코드 / C 상품명 / D 수량 / E 실매출 / F 읽은 시각 / G 매핑코드
+//  - 매장 시트 '오케이포스_수신' 탭(= 협업 시트 '오케이포스_판매내역'을 Claude가 옮긴 것): A 날짜(YYYY-MM-DD) / B 상품코드 / C 상품명 / D 수량 / E 실매출 / F 읽은 시각 / G 매핑코드
 //    하루치 끝에 B='합계' 줄(D 수량 합계, E 실매출 합계) → 이 줄이 있어야 그 날을 붙임(합계와 다르면 안 붙이고 상태에 기록)
 //  - 붙이는 칸: B 날짜 · I 상품코드(앞 0 없이) · J 상품명 · K 수량 · L 실매출 · X 이카운트 매핑코드, 실매출 큰 순
 //  - 오늘 날짜는 읽은 시각이 22:10 이후일 때만(마감 전 중간값으로 붙이면 마감 매출이 빠짐)
@@ -15,7 +15,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const STORE = "1vWFB4rsdSX222ZPdiBlGNmLFVdezURCq8EEhxTJwNyM";
 const LISTING = "13ZYdAxgHANOLGPnoi5biB-QdE5M25wFuEQmL8QzKNZo";
 const COLLAB = "1tnx2fTO7aEc1XkgBrC2AjmMgE8ABkFgB__DamlX5Y1w";
-const SRC_TAB = "오케이포스_판매내역";
+const SRC_TAB = "오케이포스_수신"; // 매장 시트 안 받는 탭(Claude 예약이 협업 시트 '오케이포스_판매내역'에서 그대로 옮겨 둠 — 서비스 계정은 협업 시트 권한 없음)
 const TAB = "판매내역", TAB_ID = 1873791002, FIRST = 6;
 const DRY = process.argv.includes("--dry");
 
@@ -76,7 +76,7 @@ async function main() {
   if (!lastRow) throw new Error("판매내역 탭에서 마지막 날짜를 못 찾음");
 
   // 2) 협업 시트 Instinct 결과 읽기 (날짜별로 묶음, 같은 날짜를 여러 번 올렸으면 마지막에 올린 묶음만)
-  const src = await get(COLLAB, `'${SRC_TAB}'!A2:G`);
+  const src = await get(STORE, `'${SRC_TAB}'!A2:G`);
   const days = new Map(); // ymd -> {rows:[], total:null, readMin}
   let cur = null;
   for (const r of src) {
