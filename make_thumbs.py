@@ -156,18 +156,34 @@ class Sheets:
     def _h(self):
         return {"Authorization": f"Bearer {self.creds.token}"}
 
+    def _call(self, method, rng, tries=4, **kw):
+        # 구글 시트가 가끔 응답이 늦어 한 번 시간 초과로 전체 실행이 실패함(12/4) -> 재시도
+        last = None
+        for i in range(tries):
+            try:
+                r = requests.request(method, f"{self.base}/{requests.utils.quote(rng)}",
+                                     headers=self._h(), timeout=(10, 60), **kw)
+                if r.status_code in (429, 500, 502, 503, 504):
+                    raise requests.HTTPError(f"{r.status_code}", response=r)
+                r.raise_for_status()
+                return r
+            except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as e:
+                if isinstance(e, requests.HTTPError) and e.response is not None \
+                        and e.response.status_code not in (429, 500, 502, 503, 504):
+                    raise
+                last = e
+                print(f"시트 {method} 재시도 {i + 1}/{tries}: {e}")
+                time.sleep(5 * (i + 1))
+        raise last
+
     def get(self, rng):
-        r = requests.get(f"{self.base}/{requests.utils.quote(rng)}", headers=self._h(), timeout=30)
-        r.raise_for_status()
-        return r.json().get("values", [])
+        return self._call("GET", rng).json().get("values", [])
 
     def put(self, rng, values):
         if os.environ.get("DRY_RUN"):
             print("DRY_RUN put", rng, values)
             return
-        r = requests.put(f"{self.base}/{requests.utils.quote(rng)}", headers=self._h(),
-                         params={"valueInputOption": "USER_ENTERED"}, json={"values": values}, timeout=30)
-        r.raise_for_status()
+        self._call("PUT", rng, params={"valueInputOption": "USER_ENTERED"}, json={"values": values})
 
 
 UA = {"User-Agent": "Mozilla/5.0 kb-thumb"}
