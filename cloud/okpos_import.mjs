@@ -50,7 +50,7 @@ async function setStatus(text, todo) {
   } catch (e) { console.log("상태 기록 실패", e.message); }
 }
 
-async function ensureFormulaRows(endRow) {
+async function ensureFormulaRows(endRow, dataEnd) {
   const meta = await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}`, "GET", { fields: "sheets(properties(sheetId,gridProperties))" });
   const p = meta.sheets.find((s) => s.properties.sheetId === TAB_ID).properties.gridProperties;
   const rowCount = p.rowCount, colCount = p.columnCount, need = endRow + 200;
@@ -58,12 +58,17 @@ async function ensureFormulaRows(endRow) {
     const c = await get(STORE, `'${TAB}'!C${endRow}`, "FORMULA");
     if (c[0] && String(c[0][0]).startsWith("=")) return;
   }
-  if (DRY) return console.log(`DRY 수식 줄 늘리기 → ${need}행`);
+  // 복사 원본 = 데이터 아래에서 C열에 수식이 있는 마지막 줄 (맨 끝에 수식 없는 빈 줄이 추가돼 있어도 멈추지 않게, 12/13)
+  const cf = await get(STORE, `'${TAB}'!C${dataEnd + 1}:C${rowCount}`, "FORMULA");
+  let src = 0;
+  cf.forEach((r, i) => { if (r[0] && String(r[0]).startsWith("=")) src = dataEnd + 1 + i; });
+  if (!src) throw new Error(`판매내역 ${dataEnd + 1}행 아래에 수식 줄이 없음(시트에서 마지막 줄 수식을 아래로 채워 주세요)`);
+  if (DRY) return console.log(`DRY 수식 줄 늘리기: ${src}행 수식 → ${src + 1}~${need}행`);
   const requests = [];
   if (rowCount < need) requests.push({ appendDimension: { sheetId: TAB_ID, dimension: "ROWS", length: need - rowCount } });
   requests.push({ copyPaste: {
-    source: { sheetId: TAB_ID, startRowIndex: rowCount - 1, endRowIndex: rowCount, startColumnIndex: 0, endColumnIndex: colCount },
-    destination: { sheetId: TAB_ID, startRowIndex: rowCount, endRowIndex: need, startColumnIndex: 0, endColumnIndex: colCount },
+    source: { sheetId: TAB_ID, startRowIndex: src - 1, endRowIndex: src, startColumnIndex: 0, endColumnIndex: colCount },
+    destination: { sheetId: TAB_ID, startRowIndex: src, endRowIndex: need, startColumnIndex: 0, endColumnIndex: colCount },
     pasteType: "PASTE_FORMULA" } });
   await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}:batchUpdate`, "POST", {}, { requests });
 }
@@ -113,7 +118,7 @@ async function main() {
 
   // 3) 붙이기
   const start = lastRow + 1, end = start + out.length - 1;
-  await ensureFormulaRows(end + 1);
+  await ensureFormulaRows(end + 1, lastRow);
   const chk = await get(STORE, `'${TAB}'!B${start}:L${end + 1}`);
   const busy = chk.findIndex((r) => (r[0] !== undefined && r[0] !== "") || (r[7] !== undefined && r[7] !== ""));
   if (busy >= 0) throw new Error(`${start + busy}행에 이미 값이 있어 붙이지 않음`);
