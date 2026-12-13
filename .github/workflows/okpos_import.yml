@@ -42,11 +42,22 @@ jobs:
           SA_FILE: ${{ runner.temp }}/sa.json
         run: node access_check.mjs
       - name: 현재고 반영 (+ 악성재고 계획표)
+        id: stock
         env:
           SA_FILE: ${{ runner.temp }}/sa.json
           DRY: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run]')) || github.event.inputs.dry == 'yes' }}
         run: |
           if [ "$DRY" = "true" ]; then node okpos_stock_import.mjs --dry; else node okpos_stock_import.mjs; fi
+      - name: 큐텐 반영 부르기 (kb-qoo10-api 밤 자동)
+        # 계획표가 이번에 새로 써졌을 때만. 토큰이 없으면 건너뜀 → kb-qoo10-api가 매시 37분 확인으로 대신 처리
+        if: steps.stock.outputs.plan == 'done'
+        env:
+          TOKEN: ${{ secrets.QAPI_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "QAPI_DISPATCH_TOKEN 없음 → 건너뜀(kb-qoo10-api 매시 확인이 처리)"; exit 0; fi
+          curl -sS -f -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/loveisallinc-lang/kb-qoo10-api/dispatches \
+            -d '{"event_type":"slowstock-plan-done"}' && echo "큐텐 반영 부름" || echo "부르기 실패 → 매시 확인이 처리"
       - name: 판매내역 붙이기 (+ 최종발주처)
         if: always()
         env:
