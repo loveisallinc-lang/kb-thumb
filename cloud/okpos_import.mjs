@@ -58,14 +58,20 @@ async function ensureFormulaRows(endRow) {
     const c = await get(STORE, `'${TAB}'!C${endRow}`, "FORMULA");
     if (c[0] && String(c[0][0]).startsWith("=")) return;
   }
-  if (DRY) return console.log(`DRY 수식 줄 늘리기 → ${need}행`);
+  // 수식이 들어 있는 마지막 줄(C열 기준)을 찾아 그 줄을 need까지 복사한다.
+  // 시트 행 수(rowCount)를 기준으로 삼으면 누가 빈 행을 먼저 늘렸을 때 복사 범위가 거꾸로 되어 실패한다(12/12 사고).
+  const colC = await get(STORE, `'${TAB}'!C1:C${rowCount}`, "FORMULA");
+  let lastFormula = 0;
+  colC.forEach((r, i) => { if (r[0] && String(r[0]).startsWith("=")) lastFormula = i + 1; });
+  if (!lastFormula) throw new Error("판매내역 C열에서 수식 줄을 못 찾음");
+  if (DRY) return console.log(`DRY 수식 줄 늘리기 → ${need}행 (수식 마지막 ${lastFormula}행)`);
   const requests = [];
   if (rowCount < need) requests.push({ appendDimension: { sheetId: TAB_ID, dimension: "ROWS", length: need - rowCount } });
-  requests.push({ copyPaste: {
-    source: { sheetId: TAB_ID, startRowIndex: rowCount - 1, endRowIndex: rowCount, startColumnIndex: 0, endColumnIndex: colCount },
-    destination: { sheetId: TAB_ID, startRowIndex: rowCount, endRowIndex: need, startColumnIndex: 0, endColumnIndex: colCount },
+  if (lastFormula < need) requests.push({ copyPaste: {
+    source: { sheetId: TAB_ID, startRowIndex: lastFormula - 1, endRowIndex: lastFormula, startColumnIndex: 0, endColumnIndex: colCount },
+    destination: { sheetId: TAB_ID, startRowIndex: lastFormula, endRowIndex: need, startColumnIndex: 0, endColumnIndex: colCount },
     pasteType: "PASTE_FORMULA" } });
-  await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}:batchUpdate`, "POST", {}, { requests });
+  if (requests.length) await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}:batchUpdate`, "POST", {}, { requests });
 }
 
 async function main() {
