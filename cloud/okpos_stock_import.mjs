@@ -2,6 +2,7 @@
 // PC okpos_stock.mjs와 같은 방식: 오케이포스 칸 이름으로 맞춰 A~Y 덮어씀, 오케이포스에 없는 칸(위탁 등)은 바코드로 기존 값 유지, Z열 수식 채움.
 // 이어서 slowstock_plan.mjs(악성재고 → 큐텐 계획표) 실행.
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STORE, LISTING, DRY, get, put, clear, kstNow, colLetter, readInbox } from "./common.mjs";
@@ -62,7 +63,11 @@ async function main() {
   await setStatus(`성공: ${n}개 상품 갱신 (현재고 합계 ${total}, 오케이포스 읽은 시각 ${inb.readAt})`, "없음");
   await inb.markDone();
   if (!DRY) {
-    try { execFileSync(process.execPath, [path.join(DIR, "slowstock_plan.mjs")], { stdio: "inherit", timeout: 300000 }); }
+    try {
+      execFileSync(process.execPath, [path.join(DIR, "slowstock_plan.mjs")], { stdio: "inherit", timeout: 300000 });
+      // 계획표가 써졌다고 워크플로에 알림 → 다음 단계(kb-qoo10-api 큐텐 반영)를 바로 부름
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "plan=done\n");
+    }
     catch (e) { console.log("계획표 실패:", e.message); }
   }
 }

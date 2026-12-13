@@ -2,7 +2,8 @@
 // 현재고 가져오기(okpos_stock.mjs)가 성공한 뒤 실행된다.
 // 하는 일: '악성재고 판매가변경' 탭에서 대상 상품을 고르고, 판매수량(매장 재고 50% 내림)을 정한 뒤,
 //          리스팅관리 '큐텐' 탭에서 이미 올라간 리스팅을 찾아 할 일(수량 변경/판매중지/새 리스팅/확인 필요)을
-//          '악성재고_큐텐' 탭에 쓴다. 큐텐 사이트에는 아무것도 반영하지 않는다(사장님 확인 후 반영).
+//          '악성재고_큐텐' 탭에 쓴다. 큐텐 반영은 이 파일이 아니라 kb-qoo10-api tools/slowstock_nightly.py(밤 자동, 12/13~).
+//          판매수량 = 매장 재고 50% 내림, 전부 큐텐(사장님 12/13: 스마트스토어 몫 없음).
 // 사용: node slowstock_plan.mjs [--dry]
 import { GoogleAuth } from "google-auth-library";
 import fs from "node:fs";
@@ -191,8 +192,8 @@ async function main() {
   const summary = `수량 변경 ${cnt("수량 변경")} / 5개 미만 ${cnt("5개 미만")} / 판매중지 ${cnt("판매중지")} / 새 리스팅 ${cnt("새 리스팅")} / 확인 필요 ${cnt("확인 필요")}`;
   log(`대상 ${target.size}개, ${summary}`);
   await putVals(LISTING, "'자동화_상태'!A6:E6", [["악성재고 → 큐텐 계획", kstNow(), summary,
-    out.length ? "계획표('악성재고_큐텐' 탭) 확인 후 '반영'이라고 말하기" : "없음",
-    "현재고 가져오기 성공 직후 자동(12/9~ Instinct 읽기 → GitHub Actions) (큐텐 반영은 사장님 OK 후)"]], "USER_ENTERED");
+    "없음(이어서 큐텐 밤 자동 반영 → 7행)",
+    "현재고 가져오기 성공 직후 자동(Instinct 읽기 → GitHub Actions). 12/13~ 큐텐 반영은 kb-qoo10-api slowstock.yml이 이어서 함(수량 변경·0만, 나머지 사장님확인)"]], "USER_ENTERED");
   if (DRY) {
     const pick = process.argv.find((a) => a.startsWith("--show="));
     const want = pick ? pick.slice(7) : "";
