@@ -5,7 +5,11 @@ on:
     - cron: "25 13 * * *"   # 22:25 KST (Instinct 22:12 판매내역·22:15 현재고·판매가 읽은 뒤)
     - cron: "45 13 * * *"   # 22:45 KST
     - cron: "20 14 * * *"   # 23:20 KST
+    - cron: "10 0 * * *"    # 09:10 KST (GitHub 예약은 수 시간 늦거나 빠질 수 있어 아침에 여러 번 건다 — 12/12·12/13 사고)
+    - cron: "40 0 * * *"    # 09:40 KST
     - cron: "10 1 * * *"    # 10:10 KST (전날 못 붙였으면)
+    - cron: "40 1 * * *"    # 10:40 KST
+    - cron: "10 2 * * *"    # 11:10 KST
     - cron: "10 3 * * *"    # 12:10 KST
   push:
     branches: [claude/project-thread-fr9bog]
