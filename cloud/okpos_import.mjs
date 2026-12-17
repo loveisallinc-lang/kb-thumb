@@ -67,10 +67,17 @@ async function ensureFormulaRows(endRow) {
   if (DRY) return console.log(`DRY 수식 줄 늘리기 → ${need}행 (수식 마지막 ${lastFormula}행)`);
   const requests = [];
   if (rowCount < need) requests.push({ appendDimension: { sheetId: TAB_ID, dimension: "ROWS", length: need - rowCount } });
-  if (lastFormula < need) requests.push({ copyPaste: {
-    source: { sheetId: TAB_ID, startRowIndex: lastFormula - 1, endRowIndex: lastFormula, startColumnIndex: 0, endColumnIndex: colCount },
-    destination: { sheetId: TAB_ID, startRowIndex: lastFormula, endRowIndex: need, startColumnIndex: 0, endColumnIndex: colCount },
-    pasteType: "PASTE_FORMULA" } });
+  // 수식 복사: copyPaste는 필터로 숨겨진 줄이 범위에 있으면 거부되고(12/16 사고), 필터 해제는 보호 범위라 못 한다.
+  // 그래서 수식 줄을 읽어 열마다 repeatCell로 깐다(시작 칸 기준으로 상대참조가 따라 움직임, 숨김 줄과 무관).
+  if (lastFormula < need) {
+    const colName = (n) => { let t = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) t = String.fromCharCode(65 + ((n - 1) % 26)) + t; return t; };
+    const fr = (await get(STORE, `'${TAB}'!A${lastFormula}:${colName(colCount)}${lastFormula}`, "FORMULA"))[0] || [];
+    fr.forEach((v, c) => {
+      if (typeof v === "string" && v.startsWith("=")) requests.push({ repeatCell: {
+        range: { sheetId: TAB_ID, startRowIndex: lastFormula - 1, endRowIndex: need, startColumnIndex: c, endColumnIndex: c + 1 },
+        cell: { userEnteredValue: { formulaValue: v } }, fields: "userEnteredValue" } });
+    });
+  }
   if (requests.length) await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}:batchUpdate`, "POST", {}, { requests });
 }
 
