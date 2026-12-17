@@ -51,8 +51,10 @@ async function setStatus(text, todo) {
 }
 
 async function ensureFormulaRows(endRow) {
-  const meta = await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}`, "GET", { fields: "sheets(properties(sheetId,gridProperties))" });
-  const p = meta.sheets.find((s) => s.properties.sheetId === TAB_ID).properties.gridProperties;
+  const meta = await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}`, "GET", { fields: "sheets(properties(sheetId,gridProperties),basicFilter)" });
+  const sh = meta.sheets.find((s) => s.properties.sheetId === TAB_ID);
+  const p = sh.properties.gridProperties;
+  const savedFilter = sh.basicFilter; // 사람이 걸어 둔 필터(12/16 사고: 필터로 숨긴 줄이 있으면 copyPaste가 실패함)
   const rowCount = p.rowCount, colCount = p.columnCount, need = endRow + 200;
   if (rowCount >= need) {
     const c = await get(STORE, `'${TAB}'!C${endRow}`, "FORMULA");
@@ -71,6 +73,12 @@ async function ensureFormulaRows(endRow) {
     source: { sheetId: TAB_ID, startRowIndex: lastFormula - 1, endRowIndex: lastFormula, startColumnIndex: 0, endColumnIndex: colCount },
     destination: { sheetId: TAB_ID, startRowIndex: lastFormula, endRowIndex: need, startColumnIndex: 0, endColumnIndex: colCount },
     pasteType: "PASTE_FORMULA" } });
+  // 필터로 숨겨진 줄이 있으면 copyPaste가 거부되므로, 같은 batch 안에서 필터를 잠깐 해제했다가 그대로 다시 건다.
+  if (requests.length && savedFilter) {
+    requests.unshift({ clearBasicFilter: { sheetId: TAB_ID } });
+    const f = { ...savedFilter }; if (f.filterSpecs) delete f.criteria; // 둘 다 보내면 거부될 수 있음
+    requests.push({ setBasicFilter: { filter: f } });
+  }
   if (requests.length) await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}:batchUpdate`, "POST", {}, { requests });
 }
 
