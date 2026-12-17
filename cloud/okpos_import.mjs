@@ -51,10 +51,8 @@ async function setStatus(text, todo) {
 }
 
 async function ensureFormulaRows(endRow) {
-  const meta = await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}`, "GET", { fields: "sheets(properties(sheetId,gridProperties),basicFilter)" });
-  const sh = meta.sheets.find((s) => s.properties.sheetId === TAB_ID);
-  const p = sh.properties.gridProperties;
-  const savedFilter = sh.basicFilter; // 사람이 걸어 둔 필터(12/16 사고: 필터로 숨긴 줄이 있으면 copyPaste가 실패함)
+  const meta = await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}`, "GET", { fields: "sheets(properties(sheetId,gridProperties))" });
+  const p = meta.sheets.find((s) => s.properties.sheetId === TAB_ID).properties.gridProperties;
   const rowCount = p.rowCount, colCount = p.columnCount, need = endRow + 200;
   if (rowCount >= need) {
     const c = await get(STORE, `'${TAB}'!C${endRow}`, "FORMULA");
@@ -69,15 +67,16 @@ async function ensureFormulaRows(endRow) {
   if (DRY) return console.log(`DRY 수식 줄 늘리기 → ${need}행 (수식 마지막 ${lastFormula}행)`);
   const requests = [];
   if (rowCount < need) requests.push({ appendDimension: { sheetId: TAB_ID, dimension: "ROWS", length: need - rowCount } });
-  if (lastFormula < need) requests.push({ copyPaste: {
-    source: { sheetId: TAB_ID, startRowIndex: lastFormula - 1, endRowIndex: lastFormula, startColumnIndex: 0, endColumnIndex: colCount },
-    destination: { sheetId: TAB_ID, startRowIndex: lastFormula, endRowIndex: need, startColumnIndex: 0, endColumnIndex: colCount },
-    pasteType: "PASTE_FORMULA" } });
-  // 필터로 숨겨진 줄이 있으면 copyPaste가 거부되므로, 같은 batch 안에서 필터를 잠깐 해제했다가 그대로 다시 건다.
-  if (requests.length && savedFilter) {
-    requests.unshift({ clearBasicFilter: { sheetId: TAB_ID } });
-    const f = { ...savedFilter }; if (f.filterSpecs) delete f.criteria; // 둘 다 보내면 거부될 수 있음
-    requests.push({ setBasicFilter: { filter: f } });
+  // 수식 복사: copyPaste는 필터로 숨겨진 줄이 범위에 있으면 거부되고(12/16 사고), 필터 해제는 보호 범위라 못 한다.
+  // 그래서 수식 줄을 읽어 열마다 repeatCell로 깐다(시작 칸 기준으로 상대참조가 따라 움직임, 숨김 줄과 무관).
+  if (lastFormula < need) {
+    const colName = (n) => { let t = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) t = String.fromCharCode(65 + ((n - 1) % 26)) + t; return t; };
+    const fr = (await get(STORE, `'${TAB}'!A${lastFormula}:${colName(colCount)}${lastFormula}`, "FORMULA"))[0] || [];
+    fr.forEach((v, c) => {
+      if (typeof v === "string" && v.startsWith("=")) requests.push({ repeatCell: {
+        range: { sheetId: TAB_ID, startRowIndex: lastFormula - 1, endRowIndex: need, startColumnIndex: c, endColumnIndex: c + 1 },
+        cell: { userEnteredValue: { formulaValue: v } }, fields: "userEnteredValue" } });
+    });
   }
   if (requests.length) await req(`https://sheets.googleapis.com/v4/spreadsheets/${STORE}:batchUpdate`, "POST", {}, { requests });
 }
