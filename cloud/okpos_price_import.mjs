@@ -1,5 +1,6 @@
 // 오케이포스 판매가관리(Instinct가 읽어 매장 시트 '오케이포스_수신_판매가' 탭에 올린 것) → '판매가관리' 통째 맞춤 + '판매내역총합' 새 상품 추가 (PC 없이)
 // PC okpos_price.mjs와 같은 규칙. 받는 탭 1행 제목: LCLS_CD PROD_CD PROD_NM COST_UPRC SPLY_UPRC B_SALE_UPRC SALE_UPRC EXCEL_UPRC (또는 화면 제목 대분류/상품코드/상품명/원가단가/공급단가/판매가/변경판매가/엑셀업로드판매가)
+import "./safe_log.mjs"; // 공개 저장소: 금액이 실행 기록에 안 찍히게
 import { STORE, LISTING, get, put, clear, kstNow, readInbox } from "./common.mjs";
 const INBOX = "오케이포스_수신_판매가";
 const DRY_RUN = process.argv.includes("--dry");

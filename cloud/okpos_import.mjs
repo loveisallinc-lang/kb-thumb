@@ -6,6 +6,7 @@
 //  - 오늘 날짜는 읽은 시각이 22:10 이후일 때만(마감 전 중간값으로 붙이면 마감 매출이 빠짐)
 //  - 붙인 뒤 fifo_fill.mjs(시트 [최종발주처 채우기] 버튼과 같은 계산)로 최종발주처 빈칸만 채움
 // 선택: --dry 시트에 안 씀
+import "./safe_log.mjs"; // 공개 저장소: 매출 금액이 실행 기록에 안 찍히게
 import { GoogleAuth } from "google-auth-library";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,7 +105,7 @@ async function main() {
   }
 
   const now = kstNow(), today = serialOf(now.slice(0, 10));
-  const out = [], summary = [], problems = [];
+  const out = [], summary = [], publicSummary = [], problems = []; // summary는 시트용, publicSummary는 실행 기록용(금액·수량 없음)
   for (let s = lastSerial + 1; s <= today; s++) {
     const d = ymdOf(s), day = days.get(d);
     if (!day || !day.total) { if (s < today) problems.push(`${d.slice(5)} Instinct 결과 없음`); break; }
@@ -115,10 +116,10 @@ async function main() {
     const list = [...by.values()].filter((r) => r.qty !== 0 || r.amt !== 0).sort((a, b) => b.amt - a.amt || b.qty - a.qty);
     const q = list.reduce((a, r) => a + r.qty, 0), m = list.reduce((a, r) => a + r.amt, 0);
     if (q !== day.total.qty || m !== day.total.amt) { problems.push(`${d.slice(5)} 합계 안 맞음(줄 합 ${q}개 ${m.toLocaleString()}원 / 오케이포스 합계 ${day.total.qty}개 ${day.total.amt.toLocaleString()}원)`); break; }
-    summary.push(`${d.slice(5)} ${list.length}종 ${q}개 ${m.toLocaleString()}원`);
+    summary.push(`${d.slice(5)} ${list.length}종 ${q}개 ${m.toLocaleString()}원`); publicSummary.push(`${d.slice(5)} 합계 일치`);
     for (const r of list) out.push([s, r.code.replace(/^0+(?=\d)/, ""), r.name, r.qty, r.amt, r.map === "undefined" ? "" : r.map]);
   }
-  console.log("요약:", summary.join(" / ") || "붙일 날 없음", problems.join(" / "));
+  console.log("요약:", publicSummary.join(" / ") || "붙일 날 없음", problems.join(" / "));
   if (!out.length) {
     if (problems.length) await setStatus(`대기: ${problems.join(" / ")}`, "Instinct 결과 확인 필요(Claude가 처리)");
     return;
