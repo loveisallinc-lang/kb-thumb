@@ -1,6 +1,7 @@
 // 오케이포스 현재고(Instinct가 읽어 매장 시트 '오케이포스_수신_현재고' 탭에 올린 것) → 매장 시트 '현재고' 탭 (PC 없이)
 // PC okpos_stock.mjs와 같은 방식: 오케이포스 칸 이름으로 맞춰 A~Y 덮어씀, 오케이포스에 없는 칸(위탁 등)은 바코드로 기존 값 유지, Z열 수식 채움.
 // 이어서 slowstock_plan.mjs(악성재고 → 큐텐 계획표) 실행.
+import "./safe_log.mjs"; // 공개 저장소: 재고 합계가 실행 기록에 안 찍히게
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -59,7 +60,7 @@ async function main() {
   await put(STORE, `'${TAB}'!Z2:Z${n + 1}`, zRows, "USER_ENTERED");
   const ki = sheetHead.indexOf("현재고");
   const total = rows.reduce((a, r) => a + (typeof r[ki] === "number" ? r[ki] : 0), 0);
-  console.log(`현재고 탭 ${n}행 갱신 (이전 ${oldN}행), 현재고 합계 ${total}`);
+  console.log(`현재고 탭 갱신 완료 (재고 합계는 시트 '자동화_상태'에만 기록)`);
   await setStatus(`성공: ${n}개 상품 갱신 (현재고 합계 ${total}, 오케이포스 읽은 시각 ${inb.readAt})`, "없음");
   await inb.markDone();
   if (!DRY) {

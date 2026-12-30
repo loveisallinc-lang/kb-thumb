@@ -278,7 +278,7 @@ def main():
 
     total = sum(r[sheet_head.index("현재고")] or 0 for r in rows
                 if "현재고" in sheet_head and isinstance(r[sheet_head.index("현재고")], (int, float)))
-    log(f"현재고 탭 {n}행 갱신 (이전 {old_n}행), 현재고 합계 {total}")
+    log("현재고 탭 갱신 완료 (재고 합계는 시트에만 기록)")  # 공개 저장소: 합계를 실행 기록에 안 찍음
     set_status(sh, f"성공: {n}개 상품 갱신 (현재고 합계 {total})", "없음")
 
 

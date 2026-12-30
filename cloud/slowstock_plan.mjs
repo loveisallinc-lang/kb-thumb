@@ -5,6 +5,7 @@
 //          '악성재고_큐텐' 탭에 쓴다. 큐텐 반영은 이 파일이 아니라 kb-qoo10-api tools/slowstock_nightly.py(밤 자동, 12/13~).
 //          판매수량 = 매장 재고 50% 내림, 전부 큐텐(사장님 12/13: 스마트스토어 몫 없음).
 // 사용: node slowstock_plan.mjs [--dry]
+import "./safe_log.mjs"; // 공개 저장소: 금액이 실행 기록에 안 찍히게
 import { GoogleAuth } from "google-auth-library";
 import fs from "node:fs";
 import path from "node:path";
