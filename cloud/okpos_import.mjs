@@ -2,6 +2,7 @@
 // 사장님 12/9 확정: 오케이포스를 읽는 일은 Instinct 담당. 이 스크립트는 Instinct 결과를 PC 스크립트(okpos_sales.mjs)와 같은 형식으로 붙인다.
 //  - 매장 시트 '오케이포스_수신' 탭(= 협업 시트 '오케이포스_판매내역'을 Claude가 옮긴 것): A 날짜(YYYY-MM-DD) / B 상품코드 / C 상품명 / D 수량 / E 실매출 / F 읽은 시각 / G 매핑코드
 //    하루치 끝에 B='합계' 줄(D 수량 합계, E 실매출 합계) → 이 줄이 있어야 그 날을 붙임(합계와 다르면 안 붙이고 상태에 기록)
+//    A칸이 날짜 없이 '합계'로 들어온 줄도, 직전 묶음 줄 합과 수량·금액이 정확히 같을 때만 그 날의 합계로 인정(아니면 안 붙이고 상태에 기록)
 //  - 붙이는 칸: B 날짜 · I 상품코드(앞 0 없이) · J 상품명 · K 수량 · L 실매출 · X 이카운트 매핑코드, 실매출 큰 순
 //  - 오늘 날짜는 읽은 시각이 22:10 이후일 때만(마감 전 중간값으로 붙이면 마감 매출이 빠짐)
 //  - 붙인 뒤 fifo_fill.mjs(시트 [최종발주처 채우기] 버튼과 같은 계산)로 최종발주처 빈칸만 채움
@@ -93,8 +94,17 @@ async function main() {
   const src = await get(STORE, `'${SRC_TAB}'!A2:G`);
   const days = new Map(); // ymd -> {rows:[], total:null, readMin}
   let cur = null;
+  const orphanTotals = []; // A칸에 날짜 없이 '합계'만 들어온 줄 중 날짜를 확신할 수 없어 쓰지 않은 것
   for (const r of src) {
     const ymd = ymdOfCell(r[0]); const code = String(r[1] ?? "").trim();
+    // A칸이 '합계'인 줄(날짜 칸이 비거나 '합계'): 직전에 아직 안 닫힌 묶음의 줄 합과 수량·금액이 정확히 같을 때만 그 날의 합계로 인정(추측 금지)
+    if (!ymd && String(r[0] ?? "").includes("합계")) {
+      const q = num(r[3]), m = num(r[4]);
+      const sq = cur && !cur.closed ? cur.rows.reduce((a, x) => a + x.qty, 0) : null, sm = cur && !cur.closed ? cur.rows.reduce((a, x) => a + x.amt, 0) : null;
+      if (cur && !cur.closed && cur.rows.length && q === sq && m === sm) { cur.total = { qty: q, amt: m }; cur.readMin = Math.max(cur.readMin, hhmmOf(r[5])); cur.closed = true; }
+      else orphanTotals.push(`A칸 '합계' 줄(${q}개 ${m.toLocaleString()}원)의 날짜를 확신할 수 없음`);
+      continue;
+    }
     if (!ymd || !code) continue;
     if (!cur || cur.ymd !== ymd || cur.closed) {
       cur = { ymd, rows: [], total: null, readMin: hhmmOf(r[5]), closed: false };
@@ -119,6 +129,7 @@ async function main() {
     summary.push(`${d.slice(5)} ${list.length}종 ${q}개 ${m.toLocaleString()}원`); publicSummary.push(`${d.slice(5)} 합계 일치`);
     for (const r of list) out.push([s, r.code.replace(/^0+(?=\d)/, ""), r.name, r.qty, r.amt, r.map === "undefined" ? "" : r.map]);
   }
+  if (orphanTotals.length) problems.push(...orphanTotals.map(() => "날짜 불명 합계 줄 있음(시트 A·B칸 확인 필요)"));
   console.log("요약:", publicSummary.join(" / ") || "붙일 날 없음", problems.join(" / "));
   if (!out.length) {
     if (problems.length) await setStatus(`대기: ${problems.join(" / ")}`, "Instinct 결과 확인 필요(Claude가 처리)");
